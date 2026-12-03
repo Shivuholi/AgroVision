@@ -13,7 +13,7 @@ from .prediction import (
 )
 from ..routers.weather import get_weather_forecast
 
-MQTT_BROKER = os.getenv("MQTT_BROKER", "broker.emqx.io")
+MQTT_BROKER = os.getenv("MQTT_BROKER", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", 1883))
 MQTT_CLIENT_ID = "agrovision_backend_server"
 
@@ -220,9 +220,10 @@ def start_mqtt_service():
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.on_message = on_message
+    client.reconnect_delay_set(min_delay=1, max_delay=5)
 
     try:
-        print(f"[MQTT INIT] Connecting to broker {MQTT_BROKER}:{MQTT_PORT}...")
+        print(f"[MQTT INIT] Connecting to local Mosquitto broker {MQTT_BROKER}:{MQTT_PORT}...")
         client.connect_async(MQTT_BROKER, MQTT_PORT, keepalive=60)
         client.loop_start() # Starts non-blocking background network thread
         print("[MQTT INIT] Background loop started successfully.")

@@ -36,9 +36,10 @@ const int SOIL_WATER_VALUE = 1400; // Submerged in water
 const char* ssid         = "galaxy_A26";
 const char* password     = "12345678";
 
-// MQTT Broker: Default is public high-reliability broker for instant zero-config testing.
-// In local deployment, you can point this to your computer's local IP (e.g., "192.168.1.100").
-const char* mqtt_server  = "broker.emqx.io"; 
+// MQTT Broker: Self-hosted local Eclipse Mosquitto broker running on your PC.
+// Keeps all traffic on local Wi-Fi (<5ms latency, zero internet dependency, no throttling).
+// Run 'ipconfig' on your PC and ensure this matches your Wi-Fi IPv4 address.
+const char* mqtt_server  = "10.37.82.62"; 
 const int   mqtt_port    = 1883;
 
 // Device & MQTT Topics
