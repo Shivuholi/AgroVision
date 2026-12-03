@@ -37,7 +37,7 @@ if %errorlevel%==0 (
 )
 
 echo [2/4] Opening Dashboard in your default browser...
-start "" "frontend\index.html"
+start "" "http://localhost:8000/"
 
 echo [3/4] Changing to backend directory...
 cd backend
