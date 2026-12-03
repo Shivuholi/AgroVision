@@ -6,11 +6,13 @@ document.addEventListener('DOMContentLoaded', () => {
         window.initCharts();
     }
 
-    // Start polling loop
+    // Start initial fetch + real-time Server-Sent Events (SSE) push stream (<50ms UI update)
     fetchData();
     fetchNutrients(); // Fetch manual nutrients initially
     fetchWeatherForecast(); // Fetch 24-hour forecast
-    setInterval(fetchData, 5000); // Poll every 5 seconds
+    initLiveStream();
+    setInterval(tickRuntimeCounters, 1000); // Smooth 1s countdown/runtime display
+    setInterval(fetchData, 15000); // Low-frequency reconciliation fallback
     setInterval(fetchWeatherForecast, 3600000); // Poll weather once an hour
 
     // Setup manual NPK form
@@ -134,29 +136,143 @@ async function fetchNutrients() {
     }
 }
 
+function handleLogsList(logs) {
+    if (!Array.isArray(logs)) return;
+    if (!window.displayedLogs) window.displayedLogs = new Set();
+    logs.forEach(log => {
+        const logKey = `log_${log.id}`;
+        if (!window.displayedLogs.has(logKey)) {
+            addAlert(log.message, log.level);
+            window.displayedLogs.add(logKey);
+        }
+    });
+}
+
+function setSystemOfflineUI() {
+    document.getElementById('status-dot').style.backgroundColor = '#ef4444';
+    document.getElementById('system-status-text').innerText = 'System Offline';
+
+    const led = document.getElementById('motor-led');
+    const statusText = document.getElementById('motor-status-text');
+    const peripheralBadge = document.getElementById('motor-peripheral-badge');
+    const curRuntime = document.getElementById('current-runtime');
+
+    if (led) led.classList.remove('active');
+    if (statusText) {
+        statusText.classList.remove('active');
+        statusText.innerText = 'OFF';
+    }
+    if (peripheralBadge) {
+        peripheralBadge.innerText = 'PERIPHERAL: LOW (OFFLINE)';
+        peripheralBadge.style.color = '#ef4444';
+    }
+    if (curRuntime) {
+        curRuntime.innerText = '00:00';
+    }
+    const holdStateEl = document.getElementById('stat-hold-state');
+    if (holdStateEl) {
+        holdStateEl.innerText = 'OFFLINE';
+        holdStateEl.style.color = '#ef4444';
+    }
+}
+
+function applyLiveState(payload) {
+    if (!payload) return;
+
+    if (payload.sensor) {
+        updateGauges(payload.sensor);
+        checkAlerts(payload.sensor);
+
+        if (!window.latestHistory) window.latestHistory = [];
+        const exists = window.latestHistory.some(item => item.id === payload.sensor.id);
+        if (!exists && payload.sensor.id !== undefined) {
+            window.latestHistory.push(payload.sensor);
+            if (window.latestHistory.length > 20) {
+                window.latestHistory.shift();
+            }
+            if (window.updateCharts) {
+                window.updateCharts(window.latestHistory);
+            }
+        }
+    }
+
+    if (payload.runtime) {
+        window.latestRuntimeState = {
+            ...payload.runtime,
+            _syncedAt: Date.now()
+        };
+        updateActuatorUI(payload.runtime);
+    }
+
+    if (payload.logs) {
+        handleLogsList(payload.logs);
+    }
+}
+
+function initLiveStream() {
+    if (typeof EventSource === 'undefined') return;
+    if (window.liveEventSource) {
+        window.liveEventSource.close();
+    }
+
+    const es = new EventSource(`${API_BASE_URL}/stream/live?device_id=ESP32_01`);
+    window.liveEventSource = es;
+
+    es.onmessage = (event) => {
+        try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'state_update') {
+                applyLiveState(msg.data);
+            }
+        } catch (err) {
+            console.error('SSE parse error:', err);
+        }
+    };
+
+    es.onerror = () => {
+        // Browser auto-reconnects; mark offline if stream cannot reach server
+        if (es.readyState === EventSource.CLOSED) {
+            setSystemOfflineUI();
+        }
+    };
+}
+
+function tickRuntimeCounters() {
+    const state = window.latestRuntimeState;
+    if (!state) return;
+
+    if (state.is_on) {
+        state.current_runtime_seconds += 1;
+        state.total_runtime_today_seconds += 1;
+        updateActuatorUI(state);
+    } else if (state.cooldown_remaining_seconds > 0) {
+        state.cooldown_remaining_seconds = Math.max(0, state.cooldown_remaining_seconds - 1);
+        updateActuatorUI(state);
+    }
+}
+
 async function fetchData() {
     try {
-        // Fetch latest history for charts
-        const historyRes = await fetch(`${API_BASE_URL}/sensors/history?limit=20`);
+        const [historyRes, controlRes, runtimeRes, logsRes] = await Promise.all([
+            fetch(`${API_BASE_URL}/sensors/history?limit=20`),
+            fetch(`${API_BASE_URL}/control/schedule?device_id=ESP32_01`),
+            fetch(`${API_BASE_URL}/control/runtime?device_id=ESP32_01`),
+            fetch(`${API_BASE_URL}/sensors/logs?limit=5`)
+        ]);
+
         if (historyRes.ok) {
             const historyData = await historyRes.json();
+            window.latestHistory = historyData;
             if (historyData.length > 0) {
-                // Update Gauges with the most recent entry (last in the reversed array)
                 const latest = historyData[historyData.length - 1];
                 updateGauges(latest);
-                
-                // Update Charts
                 if (window.updateCharts) {
                     window.updateCharts(historyData);
                 }
-                
-                // Check alerts
                 checkAlerts(latest);
             }
         }
-        
-        // Optionally fetch control schedule to show in logs
-        const controlRes = await fetch(`${API_BASE_URL}/control/schedule?device_id=ESP32_01`);
+
         if (controlRes.ok) {
             const commands = await controlRes.json();
             commands.forEach(cmd => {
@@ -164,57 +280,22 @@ async function fetchData() {
             });
         }
 
-        // Fetch Motor Runtime
-        const runtimeRes = await fetch(`${API_BASE_URL}/control/runtime?device_id=ESP32_01`);
         if (runtimeRes.ok) {
             const runtimeData = await runtimeRes.json();
+            window.latestRuntimeState = {
+                ...runtimeData,
+                _syncedAt: Date.now()
+            };
             updateActuatorUI(runtimeData);
         }
 
-        // Fetch System Logs (Rain Delay, etc.)
-        const logsRes = await fetch(`${API_BASE_URL}/sensors/logs?limit=5`);
         if (logsRes.ok) {
             const logs = await logsRes.json();
-            logs.forEach(log => {
-                // Use a key to prevent duplicate logs in UI
-                const logKey = `log_${log.id}`;
-                if (!window.displayedLogs) window.displayedLogs = new Set();
-                
-                if (!window.displayedLogs.has(logKey)) {
-                    addAlert(log.message, log.level);
-                    window.displayedLogs.add(logKey);
-                }
-            });
+            handleLogsList(logs);
         }
-
     } catch (error) {
         console.error('Error fetching data:', error);
-        document.getElementById('status-dot').style.backgroundColor = '#ef4444';
-        document.getElementById('system-status-text').innerText = 'System Offline';
-
-        // FAILSAFE: If system is offline, force motor state to OFF and peripheral LOW
-        const led = document.getElementById('motor-led');
-        const statusText = document.getElementById('motor-status-text');
-        const peripheralBadge = document.getElementById('motor-peripheral-badge');
-        const curRuntime = document.getElementById('current-runtime');
-
-        if (led) led.classList.remove('active');
-        if (statusText) {
-            statusText.classList.remove('active');
-            statusText.innerText = 'OFF';
-        }
-        if (peripheralBadge) {
-            peripheralBadge.innerText = 'PERIPHERAL: LOW (OFFLINE)';
-            peripheralBadge.style.color = '#ef4444';
-        }
-        if (curRuntime) {
-            curRuntime.innerText = '00:00';
-        }
-        const holdStateEl = document.getElementById('stat-hold-state');
-        if (holdStateEl) {
-            holdStateEl.innerText = 'OFFLINE';
-            holdStateEl.style.color = '#ef4444';
-        }
+        setSystemOfflineUI();
     }
 }
 

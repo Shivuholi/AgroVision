@@ -12,6 +12,7 @@ from .prediction import (
     calculate_evapotranspiration
 )
 from ..routers.weather import get_weather_forecast
+from .live_stream import broadcast_live_state
 
 MQTT_BROKER = os.getenv("MQTT_BROKER", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", 1883))
@@ -89,6 +90,7 @@ def on_message(client, userdata, msg):
                         for sm in stale_motors:
                             sm.end_time = datetime.now(timezone.utc)
                         db.commit()
+                        broadcast_live_state(device_id, db)
                     return
 
                 # ----------------------------------------------------
@@ -158,6 +160,7 @@ def on_message(client, userdata, msg):
                             ))
                             db.commit()
                             print(f"[MQTT CLOSED-LOOP] PUMP_OFF sent to {device_id}. Entering soak cooldown.")
+                        broadcast_live_state(device_id, db)
                         return
 
                     # ------------------------------------------------
@@ -167,6 +170,7 @@ def on_message(client, userdata, msg):
                         # Check Rain Delay
                         if water_pct <= 0.0:
                             print(f"[MQTT NOTICE] Irrigation suppressed by Rain Delay (W_now={water_pct}%).")
+                            broadcast_live_state(device_id, db)
                             return
 
                         # Check Anti-Short-Cycling Cooldown Soak
@@ -181,6 +185,7 @@ def on_message(client, userdata, msg):
                             elapsed_off = (datetime.now(timezone.utc) - last_end).total_seconds()
                             if elapsed_off < COOLDOWN_SOAK_SECONDS:
                                 print(f"[MQTT SOAK HOLD] Soak cooldown active ({int(COOLDOWN_SOAK_SECONDS - elapsed_off)}s left).")
+                                broadcast_live_state(device_id, db)
                                 return
 
                         # Check Consecutive Cycles Safety Lockout
@@ -193,6 +198,7 @@ def on_message(client, userdata, msg):
 
                         if len(recent_runs) >= MAX_CONSECUTIVE_CYCLES:
                             print("[MQTT LOCKOUT] 3 consecutive cycles reached without moisture rise. Lockout active.")
+                            broadcast_live_state(device_id, db)
                             return
 
                         # All conditions satisfied -> DISPATCH IMMEDIATE PUMP_ON COMMAND (<50ms!)
@@ -207,6 +213,8 @@ def on_message(client, userdata, msg):
                         ))
                         db.commit()
                         print(f"[MQTT REAL-TIME ACTUATION] >>> PUMP_ON dispatched to {device_id} in <50ms! <<<")
+
+                    broadcast_live_state(device_id, db)
 
             finally:
                 db.close()

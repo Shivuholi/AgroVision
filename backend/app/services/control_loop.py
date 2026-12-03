@@ -11,6 +11,7 @@ from .prediction import (
 )
 from ..routers.weather import get_weather_forecast
 from .mqtt_service import publish_command
+from .live_stream import broadcast_live_state
 
 # The threshold is now dynamic based on Light Stress (PPFD)
 
@@ -111,6 +112,7 @@ async def run_control_loop():
                             ))
                             db.commit()
                             publish_command(latest_data.device_id, "PUMP_OFF")
+                            broadcast_live_state(latest_data.device_id, db)
                             print(f"Scheduled PUMP_OFF for {latest_data.device_id} (Runtime: {int(run_duration)}s). Entering Soak Period.")
                     
                     db.close()
@@ -202,6 +204,7 @@ async def run_control_loop():
                     ))
                     db.commit()
                     publish_command(latest_data.device_id, "PUMP_ON", duration=15)
+                    broadcast_live_state(latest_data.device_id, db)
                     print(f"Scheduled PUMP_ON for {latest_data.device_id} due to low moisture: {latest_data.soil_moisture:.2f}%")
                         
             db.close()
