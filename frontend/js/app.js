@@ -1,6 +1,4 @@
-const API_BASE_URL = window.location.protocol === 'file:'
-    ? 'http://localhost:8000/api'
-    : `${window.location.origin}/api`;
+const API_BASE_URL = 'http://localhost:8000/api';
 
 document.addEventListener('DOMContentLoaded', () => {
     // Initialize charts from charts.js

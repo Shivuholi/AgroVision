@@ -1,8 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from fastapi.staticfiles import StaticFiles
-from pathlib import Path
 import asyncio
 import json
 
@@ -113,14 +111,9 @@ async def stream_live_updates(request: Request, device_id: str = "ESP32_01"):
     )
 
 
-@app.get("/api/health")
+@app.get("/")
 def read_root():
     return {
         "status": "online",
         "message": "Welcome to the Smart Agriculture API (Real-Time MQTT & SSE Enabled)"
     }
-
-
-FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
-if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
