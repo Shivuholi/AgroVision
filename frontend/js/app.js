@@ -9,11 +9,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // Start initial fetch + real-time Server-Sent Events (SSE) push stream (<50ms UI update)
     fetchData();
     fetchNutrients(); // Fetch manual nutrients initially
-    fetchWeatherForecast(); // Fetch 24-hour forecast
+    detectRealtimeLocation(); // Auto-detect real-time field location & live rain probability
     initLiveStream();
     setInterval(tickRuntimeCounters, 1000); // Smooth 1s countdown/runtime display
     setInterval(fetchData, 15000); // Low-frequency reconciliation fallback
-    setInterval(fetchWeatherForecast, 3600000); // Poll weather once an hour
+    setInterval(fetchWeatherForecast, 600000); // Refresh live weather every 10 minutes
+
+    // Setup manual location search & GPS button
+    const locForm = document.getElementById('location-form');
+    if (locForm) {
+        locForm.addEventListener('submit', handleCityLocationSubmit);
+    }
+    const gpsBtn = document.getElementById('btn-use-gps');
+    if (gpsBtn) {
+        gpsBtn.addEventListener('click', () => detectRealtimeLocation(true));
+    }
 
     // Setup manual NPK form
     const npkForm = document.getElementById('npk-form');
@@ -586,7 +596,7 @@ function renderThreshIntelligence(ppfd, soil, lux) {
         </div>
 
         <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; padding: 0.75rem; background: rgba(255,255,255,0.03); border-radius: 8px;">
-            <div><strong>Continuous Equation:</strong> Target = 30.0% + (${ppfd.toFixed(1)} / 1000 &times; 22.0) = <strong>${rawThreshold.toFixed(2)}%</strong> (Bounded [30%, 52%] $\to$ <strong>${boundedThreshold.toFixed(1)}%</strong>)</div>
+            <div><strong>Continuous Equation:</strong> Target = 30.0% + (${ppfd.toFixed(1)} / 1000 &times; 22.0) = <strong>${rawThreshold.toFixed(2)}%</strong> (Bounded [30%, 52%] &rarr; <strong>${boundedThreshold.toFixed(1)}%</strong>)</div>
             <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1);">
                 <strong>Water Requirement Status:</strong><br>
                 ${isWaterRequired 
@@ -638,33 +648,145 @@ function renderEtIntelligence(weather, et_breakdown) {
     `;
 }
 
+function updateLocationBadge(loc) {
+    const badge = document.getElementById('weather-location-badge');
+    if (!badge || !loc) return;
+    const srcLabel = loc.location_source === 'browser-gps'
+        ? 'Live GPS'
+        : (loc.location_source === 'manual-search' ? 'Pinned Location' : 'Auto IP');
+    const wxLabel = loc.weather_source === 'open-meteo-live' ? 'Open-Meteo Live' : 'Offline Fallback';
+    badge.innerText = `📍 ${loc.location_name || 'Unknown'} (${srcLabel} · ${wxLabel})`;
+}
+
+async function detectRealtimeLocation(userInitiated = false) {
+    const badge = document.getElementById('weather-location-badge');
+    if (badge && userInitiated) {
+        badge.innerText = '📍 Acquiring GPS coordinates...';
+    }
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                try {
+                    const res = await fetch(`${API_BASE_URL}/weather/location`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            latitude: pos.coords.latitude,
+                            longitude: pos.coords.longitude
+                        })
+                    });
+                    if (res.ok) {
+                        const result = await res.json();
+                        renderHourlyForecast(result.hourly, {
+                            location_name: result.location.location_name,
+                            location_source: result.location.source,
+                            weather_source: result.weather.weather_source
+                        });
+                        fetchData(); // Refresh W_now with updated location rain probability
+                        if (userInitiated) {
+                            addAlert(`Location synced via GPS: ${result.location.location_name}`, 'success');
+                        }
+                        return;
+                    }
+                } catch (err) {
+                    console.warn('Failed to push GPS location:', err);
+                }
+                fetchWeatherForecast();
+            },
+            (err) => {
+                console.warn('Browser geolocation unavailable/denied, using server IP fallback:', err.message);
+                if (userInitiated) {
+                    addAlert('Browser GPS blocked/denied — using IP location or search box.', 'warning');
+                }
+                fetchWeatherForecast();
+            },
+            { enableHighAccuracy: true, timeout: 6000, maximumAge: 300000 }
+        );
+    } else {
+        fetchWeatherForecast();
+    }
+}
+
+async function handleCityLocationSubmit(e) {
+    e.preventDefault();
+    const input = document.getElementById('input-location-city');
+    const city = input ? input.value.trim() : '';
+    if (!city) return;
+
+    const badge = document.getElementById('weather-location-badge');
+    if (badge) badge.innerText = `📍 Searching "${city}"...`;
+
+    try {
+        const res = await fetch(`${API_BASE_URL}/weather/location`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ city })
+        });
+        if (res.ok) {
+            const result = await res.json();
+            renderHourlyForecast(result.hourly, {
+                location_name: result.location.location_name,
+                location_source: result.location.source,
+                weather_source: result.weather.weather_source
+            });
+            fetchData(); // Refresh W_now immediately
+            addAlert(`Weather location set to ${result.location.location_name} (Rain prob: ${(result.weather.rain_probability * 100).toFixed(0)}%)`, 'success');
+            input.value = '';
+        } else {
+            const errData = await res.json().catch(() => ({}));
+            addAlert(errData.detail || `Could not locate "${city}".`, 'warning');
+            fetchWeatherForecast();
+        }
+    } catch (error) {
+        console.error('Error setting location:', error);
+        addAlert('Failed to update location.', 'critical');
+    }
+}
+
+function renderHourlyForecast(hours, locationMeta) {
+    if (locationMeta) {
+        updateLocationBadge(locationMeta);
+    }
+    const container = document.getElementById('hourly-forecast-container');
+    if (!container || !Array.isArray(hours)) return;
+    container.innerHTML = '';
+
+    hours.forEach(hour => {
+        const card = document.createElement('div');
+        card.className = 'weather-card';
+
+        let icon = '☁️';
+        if (hour.condition.includes('Thunder')) {
+            icon = '⛈️';
+        } else if (hour.condition.includes('Rain')) {
+            icon = '🌧️';
+        } else if (hour.condition.includes('Fog')) {
+            icon = '🌫️';
+        } else if (hour.condition.includes('Partly Cloudy')) {
+            icon = hour.is_day ? '⛅' : '☁️';
+        } else if (hour.condition.includes('Sunny') || hour.condition.includes('Clear')) {
+            icon = hour.is_day ? '☀️' : '🌙';
+        }
+
+        card.innerHTML = `
+            <span class="weather-time">${hour.time_formatted}</span>
+            <span class="weather-icon">${icon}</span>
+            <span class="weather-temp">${hour.temperature_c}°C</span>
+            <span class="weather-hum">💧 ${hour.humidity_percent}%</span>
+            <span class="weather-rain" style="font-size: 0.75rem; color: var(--accent-blue); font-weight: 600;">🌧️ ${hour.rain_probability || 0}%</span>
+        `;
+
+        container.appendChild(card);
+    });
+}
+
 async function fetchWeatherForecast() {
     try {
         const res = await fetch(`${API_BASE_URL}/weather/hourly`);
         if (res.ok) {
             const data = await res.json();
-            const container = document.getElementById('hourly-forecast-container');
-            container.innerHTML = ''; // Clear loading text
-            
-            data.data.forEach(hour => {
-                const card = document.createElement('div');
-                card.className = 'weather-card';
-                
-                let icon = '☁️';
-                if (hour.condition.includes("Sunny") || hour.condition.includes("Clear")) {
-                    icon = hour.is_day ? '☀️' : '🌙';
-                }
-                
-                card.innerHTML = `
-                    <span class="weather-time">${hour.time_formatted}</span>
-                    <span class="weather-icon">${icon}</span>
-                    <span class="weather-temp">${hour.temperature_c}°C</span>
-                    <span class="weather-hum">💧 ${hour.humidity_percent}%</span>
-                    <span class="weather-rain" style="font-size: 0.75rem; color: var(--accent-blue); font-weight: 600;">🌧️ ${hour.rain_probability || 0}%</span>
-                `;
-                
-                container.appendChild(card);
-            });
+            renderHourlyForecast(data.data, data.location);
         }
     } catch (error) {
         console.error("Error fetching weather forecast:", error);
