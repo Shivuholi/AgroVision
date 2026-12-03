@@ -74,6 +74,10 @@ li {
 .status-indicator {
     width: 10px;
     height: 10px;
+    min-width: 10px;
+    min-height: 10px;
+    flex-shrink: 0;
+    aspect-ratio: 1 / 1;
     border-radius: 50%;
     background-color: var(--accent-green);
     box-shadow: 0 0 10px var(--accent-green);
@@ -323,6 +327,10 @@ li {
 .led-ring {
     width: 20px;
     height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    flex-shrink: 0;
+    aspect-ratio: 1 / 1;
     border-radius: 50%;
     background-color: var(--text-secondary);
     box-shadow: 0 0 5px rgba(255, 255, 255, 0.1);
