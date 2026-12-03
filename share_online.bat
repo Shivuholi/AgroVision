@@ -22,5 +22,5 @@ if not defined CF_EXE (
 echo [INFO] Ensure AgroVision backend is running on port 8000 (run_agrovision.bat).
 echo [INFO] Starting public HTTPS tunnel... Watch below for your *.trycloudflare.com URL!
 echo.
-"%CF_EXE%" tunnel --url http://localhost:8000
+"%CF_EXE%" tunnel --protocol http2 --url http://127.0.0.1:8000
 pause
