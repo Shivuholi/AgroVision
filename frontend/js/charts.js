@@ -1,12 +1,12 @@
-// Global Chart defaults for dark theme
-Chart.defaults.color = '#94a3b8';
-Chart.defaults.font.family = "'Inter', sans-serif";
-Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15, 23, 42, 0.9)';
-Chart.defaults.plugins.tooltip.titleColor = '#f8fafc';
-Chart.defaults.plugins.tooltip.bodyColor = '#f8fafc';
-Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.1)';
+// Global Chart defaults for Agricultural Tradition theme
+Chart.defaults.color = '#b5ae98';
+Chart.defaults.font.family = "'Plus Jakarta Sans', 'Inter', sans-serif";
+Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(21, 28, 20, 0.94)';
+Chart.defaults.plugins.tooltip.titleColor = '#f4ede0';
+Chart.defaults.plugins.tooltip.bodyColor = '#f4ede0';
+Chart.defaults.plugins.tooltip.borderColor = 'rgba(218, 190, 136, 0.25)';
 Chart.defaults.plugins.tooltip.borderWidth = 1;
-Chart.defaults.scale.grid.color = 'rgba(255, 255, 255, 0.05)';
+Chart.defaults.scale.grid.color = 'rgba(218, 190, 136, 0.08)';
 
 let envChartInstance = null;
 let soilChartInstance = null;
@@ -23,8 +23,8 @@ function initCharts() {
                 {
                     label: 'Temperature (°C)',
                     data: [],
-                    borderColor: '#ef4444',
-                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    borderColor: '#db694c',
+                    backgroundColor: 'rgba(219, 105, 76, 0.14)',
                     borderWidth: 2,
                     tension: 0.4,
                     fill: true,
@@ -33,8 +33,8 @@ function initCharts() {
                 {
                     label: 'Humidity (%)',
                     data: [],
-                    borderColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    borderColor: '#5ca4b5',
+                    backgroundColor: 'rgba(92, 164, 181, 0.14)',
                     borderWidth: 2,
                     tension: 0.4,
                     fill: true,
@@ -62,8 +62,8 @@ function initCharts() {
                 {
                     label: 'Soil Moisture (%)',
                     data: [],
-                    borderColor: '#10b981',
-                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderColor: '#74b858',
+                    backgroundColor: 'rgba(116, 184, 88, 0.16)',
                     borderWidth: 2,
                     tension: 0.4,
                     fill: true

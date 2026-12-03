@@ -333,7 +333,7 @@ function updateGauges(data) {
         targetEl.innerText = `${dynamicThresh.toFixed(1)}%`;
     }
     
-    document.getElementById('status-dot').style.backgroundColor = '#10b981';
+    document.getElementById('status-dot').style.backgroundColor = '#74b858';
     document.getElementById('system-status-text').innerText = 'System Online';
 }
 
@@ -424,17 +424,17 @@ function updateWaterNeedUI(waterNeed) {
     if (barEl) {
         barEl.style.width = `${Math.min(100, Math.max(0, pct))}%`;
         if (pct === 0) {
-            barEl.style.background = '#64748b';
-            if (valEl) valEl.style.color = '#94a3b8';
+            barEl.style.background = '#7d7765';
+            if (valEl) valEl.style.color = '#b5ae98';
         } else if (pct > 100) {
-            barEl.style.background = 'linear-gradient(90deg, #f59e0b, #ef4444)';
-            if (valEl) valEl.style.color = '#f59e0b';
+            barEl.style.background = 'linear-gradient(90deg, #e5aa3e, #db694c)';
+            if (valEl) valEl.style.color = '#e5aa3e';
         } else if (pct < 50) {
-            barEl.style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
-            if (valEl) valEl.style.color = '#38bdf8';
+            barEl.style.background = 'linear-gradient(90deg, #4b8a99, #79bed0)';
+            if (valEl) valEl.style.color = '#5ca4b5';
         } else {
-            barEl.style.background = 'linear-gradient(90deg, #10b981, #34d399)';
-            if (valEl) valEl.style.color = '#10b981';
+            barEl.style.background = 'linear-gradient(90deg, #5d8d46, #8ac96d)';
+            if (valEl) valEl.style.color = '#74b858';
         }
     }
 }
